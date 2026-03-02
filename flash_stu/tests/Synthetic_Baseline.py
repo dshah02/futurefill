@@ -4,7 +4,6 @@ import numpy as np
 import json
 from flash_stu.modules.stu import STU
 from flash_stu.utils.lds import LDS
-from flash_stu.modules.distill_stu import DistillSTU
 from flash_stu.utils.stu_utils import get_spectral_filters, compute_ar_x_preds
 from flash_stu.utils.numerics import nearest_power_of_two
 import matplotlib.pyplot as plt

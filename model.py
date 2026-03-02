@@ -12,8 +12,6 @@ from flash_stu.layers.attention_layer import AttentionLayer
 from flash_stu.modules.cache import Cache
 from flash_stu.modules.kv_cache import KVCache
 from flash_stu.utils.attn_utils import precompute_freqs_cis
-from flash_stu.modules.distill_stu import DistillSTU
-
 ##TRITON MLP SEEMS TO MAKE PERFORMANCE SUFFER
 # try:
 #     from liger_kernel.transformers.rms_norm import LigerRMSNorm as TritonNorm
@@ -86,16 +84,6 @@ class FlashSTU(PreTrainedModel):
         for layer in self.layers:
             if hasattr(layer, 'stu'):
                 layer.stu.setup_phi()
-
-    def setup_lds(self, lds_path = None, state_dim = 100, dtype = torch.float64):
-        for layer in self.layers:
-            if hasattr(layer, 'stu'):
-                layer.stu = DistillSTU(
-                    stu = layer.stu, 
-                    lds_path = lds_path,
-                    state_dim = state_dim,
-                    dtype = dtype
-                )
     def setup_ff(self, fftconv = None):
        for layer in self.layers:
             if hasattr(layer, 'stu'):
@@ -127,10 +115,6 @@ class FlashSTU(PreTrainedModel):
                     dim=self.config.dim,
                     dtype=dtype,
                 ).to(self.device)
-            if hasattr(layer, "stu"):
-                if hasattr(layer.stu, "lds"):
-                    layer.stu.lds.reset_state()
-                    layer.stu.lds.cache_enabled = True
 
     def caches_are_enabled(self) -> bool:
         """Check if the key value caches are setup."""
@@ -153,9 +137,6 @@ class FlashSTU(PreTrainedModel):
                 layer.attn.kv_cache = None
             elif hasattr(layer, 'stu'):
                 layer.stu.cache = None
-            elif hasattr(layer, 'lds'):
-                layer.lds.reset()
-                
     def forward(self, x: torch.Tensor, input_pos: torch.Tensor = None, cache: bool = False) -> torch.tensor:
         """
         Forward pass with optional caching support.

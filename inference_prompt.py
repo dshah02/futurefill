@@ -43,7 +43,7 @@ def apply_compile(model: nn.Module) -> None:
     print(f"Finished compiling each {model.__class__.__name__} layer in {end - start:.4f} seconds.")
 
 
-def load_stu_model(config_path: str, checkpoint_path: str, device: torch.device, future_fill = False, is_lds = False):
+def load_stu_model(config_path: str, checkpoint_path: str, device: torch.device, future_fill = False):
     with open(config_path, "r") as f:
         config_data = json.load(f)
 
@@ -108,9 +108,6 @@ def load_stu_model(config_path: str, checkpoint_path: str, device: torch.device,
         # fftconv = FlashFFTConv(config_data["seq_len"], dtype=torch.bfloat16).cuda()
         model.setup_ff(fftconv = fftconv)
         
-
-    if is_lds:
-        model.setup_lds(lds_path = "./models/80_phi_lds.pt", state_dim = 160)
 
     if torch_compile:
         model = apply_compile(model)
@@ -273,15 +270,13 @@ if __name__ == "__main__":
     parser.add_argument('--cache', action='store_true', help='Enable caching during generation')
     parser.add_argument('--ff', action='store_true', help='future fill')
     parser.add_argument('--prefill', action='store_true', help='prefill')
-    parser.add_argument('--lds', action='store_true', help='lds')
     args = parser.parse_args()
 
     # Load model and config.
-    model, config_data = load_stu_model(CONFIG_PATH, CHECKPOINT_PATH, device, args.ff, args.lds)
+    model, config_data = load_stu_model(CONFIG_PATH, CHECKPOINT_PATH, device, args.ff)
     # tokenizer = tiktoken.get_encoding("o200k_base") #if online
-
 
     prompt = input("Enter a prompt (press enter with no text to finish): ")
 
     
-    print(generate_and_time(model, [prompt], cache=args.cache or args.ff or args.lds, prefill = args.prefill))
+    print(generate_and_time(model, [prompt], cache=args.cache or args.ff, prefill = args.prefill))

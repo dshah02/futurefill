@@ -38,7 +38,7 @@ fi
 echo "Running nvidia-smi to check GPU status:"
 nvidia-smi
 
-MODELS=("stu" "stu_ff" "stu_no_approx" "distill_stu" "distill_stu_800")
+MODELS=("stu" "stu_ff" "stu_no_approx")
 SEQ_LENGTHS=(32 64 128 256 512 1024 2048 4096 8192 16384 32768 65536 131072 262144 524288 1048576)
 
 OUTPUT_DIR="speed_test_results_$(date +%Y%m%d)"

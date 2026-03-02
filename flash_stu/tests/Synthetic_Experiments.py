@@ -3,7 +3,7 @@ import torch.nn.functional as F
 import numpy as np
 import json
 from flash_stu.modules.stu import STU
-from flash_stu.modules.distill_stu import DistillSTU
+from flash_stu.modules.stu import STU
 from flash_stu.utils.stu_utils import get_spectral_filters, compute_ar_x_preds
 from flash_stu.utils.numerics import nearest_power_of_two
 import matplotlib.pyplot as plt
@@ -115,35 +115,12 @@ for step in range(steps):
 total_time = time.time() - start_time
 print(f"\nTotal training time: {total_time:.2f} seconds")
 
-transfer_start = time.time()
-distill_stu = DistillSTU(
-    stu = model, 
-    lds_path = "../stu_distill_2/experiments/convex_hull/fit_filters_205/250_phi_lds_float32.pt",
-    state_dim = 410,
-    dtype = torch.float64
-)
-transfer_time = time.time() - transfer_start
-print(f"Transfer time: {transfer_time:.2f} seconds")
-
-with torch.no_grad():
-    eval_inputs = torch.randn(bsz,seq_len, d_in).to(device)
-    eval_targets = generate_trajectory(A,B,C, h0 = h0 if not use_zero_hidden else None, us=eval_inputs)
-    
-    eval_inputs = eval_inputs.reshape(bsz, seq_len, d_in).to(device).type(dtype)
-    eval_targets = eval_targets.reshape(bsz, seq_len, d_out).to(device).type(dtype)
-    
-    stu_outputs = model.forward(eval_inputs)
-    eval_outputs = distill_stu.forward(eval_inputs, None)
-    eval_loss = F.mse_loss(eval_outputs, eval_targets)
-    print(f"Evaluation loss on batch size {bsz}: {eval_loss.item()}")
-    
     # Convert to numpy for plotting
     test_target = eval_targets[0].cpu().numpy().squeeze()
     stu_output = stu_outputs[0].cpu().numpy().squeeze() 
-    lds_output = eval_outputs[0].cpu().numpy().squeeze()
     
     # Plot results
-    fig, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(12, 12), sharex=True)
+    fig, (ax1, ax3) = plt.subplots(2, 1, figsize=(12, 8), sharex=True)
     
     # Plot target vs STU trajectories
     ax1.plot(test_target[:,0], label='True', color='black')
@@ -153,20 +130,10 @@ with torch.no_grad():
     ax1.grid(True)
     ax1.legend()
 
-    # Plot target vs LDS trajectories
-    ax2.plot(test_target[:,0], label='True', color='black')
-    ax2.plot(lds_output[:,0], label='LDS', color='green', linestyle='dashed')
-    ax2.set_title('Ground Truth vs LDS Trajectories')
-    ax2.set_ylabel('Output')
-    ax2.grid(True)
-    ax2.legend()
-
     # Plot prediction gaps
     stu_gap = stu_output[:] - test_target[:]
-    lds_gap = lds_output[:] - test_target[:]
     
     ax3.plot(stu_gap[:,0], label='STU Error', color='blue', linestyle='--')
-    ax3.plot(lds_gap[:,0], label='LDS Error', color='green', linestyle=':')
     ax3.set_title('Prediction Errors')
     ax3.set_xlabel('Time Step')
     ax3.set_ylabel('Error')
@@ -197,7 +164,6 @@ with torch.no_grad():
         "eval_losses": eval_loss.item(),
         "test_target": test_target.tolist(),
         "stu_output": stu_output.tolist(),
-        "lds_output": lds_output.tolist(),
         "training_time": total_time
     }
 

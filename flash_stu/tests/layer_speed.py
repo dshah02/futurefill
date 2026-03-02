@@ -8,7 +8,6 @@ import argparse
 import sys
 
 from flash_stu.modules.stu import STU
-from flash_stu.modules.distill_stu import DistillSTU
 from flash_stu.utils.stu_utils import get_spectral_filters
 from flash_stu.modules.cache import Cache
 
@@ -53,21 +52,6 @@ def create_stu_model(config, model_type="stu", future_fill=False, state_dim=100)
             dim=config.dim,
             dtype=config.torch_dtype,
         ).cuda()
-    elif model_type == "distill_stu":
-        # Create base STU first
-        stu = STU(config, filters, future_fill=False).cuda()
-        stu.setup_phi()
-        stu.cache = Cache(
-            batch_size=1,
-            max_seq_len=config.seq_len,
-            dim=config.dim,
-            dtype=config.torch_dtype,
-        ).cuda()
-        
-        # Create DistillSTU with the specified state dimension
-        model = DistillSTU(stu, state_dim=state_dim, dtype=config.torch_dtype)
-        model.lds.reset_state(config.dim)
-        model.lds.cache_enabled = True
     else:
         raise ValueError(f"Unknown model type: {model_type}")
         
@@ -95,7 +79,7 @@ def run_benchmark(model, length=32, dtype=torch.bfloat16):
 
 def main():
     parser = argparse.ArgumentParser(description="Benchmark STU models")
-    parser.add_argument("--model", type=str, choices=["stu", "stu_ff", "stu_no_approx", "distill_stu", "distill_stu_800"], 
+    parser.add_argument("--model", type=str, choices=["stu", "stu_ff", "stu_no_approx"], 
                         required=True, help="Model type to benchmark")
     parser.add_argument("--seq_len", type=int, required=True, help="Sequence length to test")
     parser.add_argument("--output_dir", type=str, default="speed_test_results_2", help="Directory to save results")
@@ -119,10 +103,6 @@ def main():
         
         # sys.exit(1)
         model = create_stu_model(config, model_type="stu_no_approx")
-    elif args.model == "distill_stu":
-        model = create_stu_model(config, model_type="distill_stu", state_dim=100)
-    elif args.model == "distill_stu_800":
-        model = create_stu_model(config, model_type="distill_stu", state_dim=800)
     else:
         raise ValueError(f"Unknown model type: {args.model}")
     

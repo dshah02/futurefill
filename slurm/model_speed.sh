@@ -45,11 +45,3 @@ python -m flash_stu.tests.inference --config_path ./configs/hybrid/naive_cache_h
 python -m flash_stu.tests.inference --config_path ./configs/stu_only/naive_cache/config.json --eval_path ./configs/stu_only/naive_cache/eval.yaml
 python -m flash_stu.tests.inference --config_path ./configs/hybrid/future_fill_hybrid/config.json --eval_path ./configs/hybrid/future_fill_hybrid/eval.yaml
 python -m flash_stu.tests.inference --config_path ./configs/stu_only/future_fill/config.json --eval_path ./configs/stu_only/future_fill/eval.yaml
-python -m flash_stu.tests.inference --config_path ./configs/hybrid/lds_hybrid_800/config.json --eval_path ./configs/hybrid/lds_hybrid_800/eval.yaml
-python -m flash_stu.tests.inference --config_path ./configs/hybrid/lds_hybrid_400/config.json --eval_path ./configs/hybrid/lds_hybrid_400/eval.yaml
-python -m flash_stu.tests.inference --config_path ./configs/hybrid/lds_hybrid_200/config.json --eval_path ./configs/hybrid/lds_hybrid_200/eval.yaml
-python -m flash_stu.tests.inference --config_path ./configs/hybrid/lds_hybrid_100/config.json --eval_path ./configs/hybrid/lds_hybrid_100/eval.yaml
-python -m flash_stu.tests.inference --config_path ./configs/stu_only/lds_800/config.json --eval_path ./configs/stu_only/lds_800/eval.yaml
-python -m flash_stu.tests.inference --config_path ./configs/stu_only/lds_400/config.json --eval_path ./configs/stu_only/lds_400/eval.yaml
-python -m flash_stu.tests.inference --config_path ./configs/stu_only/lds_200/config.json --eval_path ./configs/stu_only/lds_200/eval.yaml
-python -m flash_stu.tests.inference --config_path ./configs/stu_only/lds_100/config.json --eval_path ./configs/stu_only/lds_100/eval.yaml
