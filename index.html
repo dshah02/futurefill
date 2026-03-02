@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="FutureFill: Fast Generation from Convolutional Sequence Models" />
+    <link rel="stylesheet" href="./static/css/fontawesome.all.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/jpswalsh/academicons@1/css/academicons.min.css" />
+    <script defer src="./static/js/fontawesome.all.min.js"></script>
+    <link rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-solarizedlight.min.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs-bibtex@2.1.0/prism-bibtex.min.js"></script>
+    <link rel="stylesheet" href="static/css/index.css" />
+
+    <title>
+        FutureFill: Fast Generation from Convolutional Sequence Models
+    </title>
+
+    <script type="text/javascript" id="MathJax-script" async
+        src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.0/es5/tex-svg.js"></script>
+    <script>
+        function selectContent(query) {
+            var range = document.createRange();
+            var selection = window.getSelection();
+            var elem = document.querySelector(query);
+            range.selectNodeContents(elem);
+            selection.removeAllRanges();
+            selection.addRange(range);
+        }
+    </script>
+</head>
+
+<body>
+    <script type="text/javascript">
+        window.MathJax = {
+            tex: {
+                inlineMath: [
+                    ["$", "$"],
+                    ["\\(", "\\)"],
+                ],
+                displayMath: [
+                    ["$$", "$$"],
+                    ["\\[", "\\]"],
+                ],
+                processEscapes: true,
+                macros: {
+                    I: "\\mathcal{I}",
+                    E: "\\mathbb{E}",
+                    R: "\\mathbb{R}",
+                    argmin: "\\mathop{\\arg\\min}",
+                    argmax: "\\mathop{\\arg\\max}",
+                },
+            },
+            svg: {
+                fontCache: "global",
+            },
+        };
+    </script>
+
+    <header>
+        <h1>
+            FutureFill: Fast Generation from Convolutional Sequence Models
+        </h1>
+        <div class="authors">
+            <span class="author">
+                <a href="#">Naman Agarwal*</a></span>
+            <span class="author">
+                <a href="#">Xinyi Chen*</a></span>
+            <span class="author">
+                <a href="#">Evan Dogariu*</a></span>
+            <span class="author">
+                <a href="https://dshah02.github.io/" target="_blank">Devan Shah<sup>&dagger;</sup></a></span>
+            <span class="author">
+                <a href="#">Hubert Strauss<sup>&dagger;</sup></a></span>
+            <span class="author">
+                <a href="#">Vlad Feinberg*</a></span>
+            <span class="author">
+                <a href="#">Daniel Suo*</a></span>
+            <span class="author">
+                <a href="#">Peter Bartlett*</a></span>
+            <span class="author">
+                <a href="#">Elad Hazan*</a></span>
+        </div>
+        <div class="notes">
+            <span class="institution">*Google DeepMind &nbsp;&nbsp; <sup>&dagger;</sup>Princeton University</span><br />
+        </div>
+        <div class="links">
+            <span class="link">
+                <a href="./static/pdf/futurefill.pdf" target="_blank" class="button">
+                    <span class="icon"><i class="fas fa-file-pdf"></i></span><span>Paper</span>
+                </a>
+            </span>
+            <span class="link">
+                <a href="https://arxiv.org/abs/2410.03766" class="button">
+                    <span class="icon"><i class="ai ai-arxiv"></i></span><span>arXiv</span>
+                </a>
+            </span>
+            <span class="link">
+                <a href="https://github.com/hazan-lab/flash-stu" class="button">
+                    <span class="icon"><i class="fas fa-code"></i></span><span>Code</span>
+                </a>
+            </span>
+        </div>
+    </header>
+
+    <main>
+        <!-- Teaser -->
+        <section>
+            <div style="width: 80%; margin: 0 auto 20px">
+                <img src="static/figures/futurefill_teaser.png"
+                    alt="FutureFill operation between an input sequence and a convolutional filter"
+                    style="width: 100%; border-radius: 8px" />
+                <p class="caption" style="margin-top: 12px; text-align: center">
+                    <b>FutureFill</b> pre-computes the contribution of past tokens on all
+                    future tokens via a single FFT-based operation. This primitive
+                    enables quasilinear-time generation from any convolutional sequence
+                    model&mdash;reducing complexity from $O(L^2)$ to $O(L \log^2 L)$.
+                </p>
+            </div>
+        </section>
+
+        <!-- Abstract -->
+        <section>
+            <div class="abstract">
+                <h3>Abstract</h3>
+                <p>
+                    We address the challenge of efficient auto-regressive generation in
+                    sequence prediction models by introducing
+                    <b>FutureFill</b>&mdash;a method for fast generation that applies to
+                    any sequence prediction algorithm based on convolutional operators.
+                    Our approach reduces the generation time from quadratic to
+                    quasilinear relative to the context length. Additionally, FutureFill
+                    requires a prefill cache sized only by the number of tokens
+                    generated, which is smaller than the cache requirements for standard
+                    convolutional and attention-based models. We validate our theoretical
+                    findings with experimental evidence demonstrating correctness and
+                    efficiency gains in language generation tasks.
+                </p>
+            </div>
+        </section>
+
+        <!-- Overview -->
+        <section>
+            <h2>Overview</h2>
+
+            <h3 style="color: #27579a">
+                Quadratic Generation in Convolutional Models
+            </h3>
+            <p>
+                Convolution-based sequence prediction models have emerged as strong
+                alternatives to Transformers, leveraging the Fast Fourier Transform
+                (FFT) to achieve near-linear scaling during <i>training</i>. These
+                include State Space Models (SSMs), Spectral Transform Units (STUs),
+                and the Hyena architecture.
+            </p>
+            <p>
+                However, during <i>inference</i>, generating tokens auto-regressively
+                from convolutional models requires recomputing convolutions at each
+                step, leading to
+                <b>$O(L^2)$ total generation time</b>&mdash;the same quadratic cost
+                as attention-based models. Previous attempts to address this involved
+                distilling SSMs from convolutional models, but these are
+                approximations with poorly understood gaps.
+            </p>
+
+            <h3 style="color: #27579a">The FutureFill Primitive</h3>
+            <p>
+                FutureFill is a simple but powerful operation: given past tokens and a
+                convolutional filter, it computes the
+                <b>contribution of all past tokens on every future position</b> in a
+                single FFT call. Formally, given two sequences
+                $v \in \mathbb{R}^{t_1}$ and $w \in \mathbb{R}^{t_2}$:
+            </p>
+
+            <div style="
+            width: 85%;
+            margin: 15px auto;
+            background: #f5f5f5;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 18px 24px;
+          ">
+                <p style="margin: 0; text-align: center">
+                    $$\forall s \in [t_2 - 1] \quad [\text{FutureFill}(v, w)]_s =
+                    \sum_{i=1}^{t_2 - s} v_{t_1 - i + 1} \cdot w_{s+i}$$
+                </p>
+            </div>
+
+            <p>
+                Conceptually, $[\text{FutureFill}(v, w)]_s$ is the contribution of the
+                input $v$ of length $t_1$ to the convolution output at position
+                $t_1 + s$. This can be computed via FFT in time
+                $O((t_1 + t_2) \log(t_1 + t_2))$.
+            </p>
+            <p>
+                The key structural insight is <b>Proposition 1</b>: any convolution
+                can be decomposed at an arbitrary split point into a FutureFill
+                operation plus a smaller convolution on only the recent tokens:
+            </p>
+
+            <div style="
+            width: 85%;
+            margin: 15px auto;
+            background: #f5f5f5;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 18px 24px;
+          ">
+                <p style="margin: 0; text-align: center">
+                    $$[a * b]_s = \begin{cases} [a_{1:t_1} * b_{1:t_1}]_s & \text{if }
+                    s \leq t_1 \\ [a_{t_1+1:t} * b_{1:t-t_1}]_{s-t_1} +
+                    [\text{FutureFill}(a_{1:t_1}, b)]_{s-t_1} & \text{otherwise}
+                    \end{cases}$$
+                </p>
+            </div>
+
+            <p>
+                This decomposition enables two algorithms with different
+                runtime&ndash;memory trade-offs, both generating <i>exactly</i> from
+                the convolutional model without any approximation.
+            </p>
+        </section>
+
+        <!-- Algorithms -->
+        <section>
+            <h2>Algorithms</h2>
+
+            <h3 style="color: #27579a">Epoched-FutureFill</h3>
+            <p>
+                The first algorithm batches the FutureFill computation into
+                <i>epochs</i> of length $K$. Every $K$ steps, a full FutureFill is
+                computed to pre-fill a cache of size $K$ with the contributions of all
+                past tokens. Between epochs, only a small inner product of at most $K$
+                terms is needed per token.
+            </p>
+
+            <div style="width: 90%; margin: 20px auto; text-align: center">
+                <img src="static/figures/epoched_futurefill.png" alt="Illustration of Epoched-FutureFill (Algorithm 1)"
+                    style="width: 100%; border-radius: 8px" />
+                <p class="caption" style="margin-top: 12px">
+                    <b>Epoched-FutureFill.</b> Every $K$ steps, a FutureFill operation
+                    costing $O(L \log L)$ pre-computes future contributions. Between
+                    epochs, each token costs $O(K)$. Setting $K = \sqrt{L \log L}$
+                    balances the two terms.
+                </p>
+            </div>
+
+            <!-- Algorithm 1 box -->
+            <div class="algorithm-box">
+                <div class="algorithm-title">
+                    Algorithm 1: Epoched-FutureFill — Memory Efficient
+                    Prediction
+                </div>
+                <div class="algorithm-body">
+                    <p>
+                        <b>Input:</b> Filter $\phi \in \mathbb{R}^L$. Input seq.
+                        $u \in \mathbb{R}^L$, streaming coordinate-wise. $K$, the epoch
+                        length.
+                    </p>
+                    <p>
+                        Set $\tau = 1$. Set FutureFill cache $C \in \mathbb{R}^K$ to $0$.
+                    </p>
+                    <p><b>for</b> $t = 1, 2, \ldots, L$ <b>do</b></p>
+                    <p style="padding-left: 30px">
+                        Receive $u_t$, and compute and output
+                        $\hat{y}_t = \sum_{j=1}^{\tau} u_{t+1-j} \cdot \phi_j + C_\tau$
+                    </p>
+                    <p style="padding-left: 30px">
+                        <b>if</b> $\tau = K$ <b>then</b>
+                    </p>
+                    <p style="padding-left: 60px">
+                        Compute FutureFill cache $C \in \mathbb{R}^K$ defined as
+                        $C_j = [\text{FutureFill}(u_{1:t}, \phi_{1:t+K})]_j$
+                    </p>
+                    <p style="padding-left: 60px">$\tau \leftarrow 1$</p>
+                    <p style="padding-left: 30px"><b>else</b></p>
+                    <p style="padding-left: 60px">$\tau \leftarrow \tau + 1$</p>
+                    <p style="padding-left: 30px"><b>end if</b></p>
+                    <p><b>end for</b></p>
+                </div>
+            </div>
+
+            <h3 style="color: #27579a; margin-top: 30px">Runtime Analysis</h3>
+            <p>
+                The total runtime of Epoched-FutureFill consists of two components.
+                First, at every iteration the output requires a sum of $\tau$
+                products&mdash;costing $O(\tau)$. Second, every $K$ iterations, the
+                FutureFill cache is updated via FFT in $O(L \log L)$ time. Summing
+                over $L$ iterations:
+            </p>
+
+            <div style="
+            width: 85%;
+            margin: 15px auto;
+            background: #f5f5f5;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 18px 24px;
+          ">
+                <p style="margin: 0; text-align: center">
+                    $$\frac{L}{K} \left( L \log L + \sum_{\tau=1}^{K} \tau \right) =
+                    O\!\left( \frac{L^2 \log L}{K} + KL \right) = O\!\left( L^{3/2}
+                    \sqrt{\log L} \right)$$
+                </p>
+                <p style="
+              margin: 8px 0 0;
+              text-align: center;
+              font-size: 0.92em;
+              color: #555;
+            ">
+                    where the last equality holds when $K = \sqrt{L \log L}$ is chosen
+                    to minimize the sum.
+                </p>
+            </div>
+
+            <hr style="
+            width: 50%;
+            margin: 40px auto;
+            border: none;
+            border-top: 1px solid #ddd;
+          " />
+
+            <h3 style="color: #27579a">
+                Continuous-FutureFill: Quasilinear Generation
+            </h3>
+            <p>
+                The second algorithm uses a <b>divide-and-conquer</b> strategy. At
+                each time step $t$, it computes a FutureFill whose size depends on the
+                highest power of 2 dividing $t$. Small FutureFills happen frequently,
+                large ones happen rarely&mdash;yielding $O(L \log^2 L)$ total time.
+            </p>
+
+            <!-- Algorithm 2 box -->
+            <div class="algorithm-box">
+                <div class="algorithm-title">
+                    Algorithm 2: Continuous-FutureFill — Quasilinear Generation
+                </div>
+                <div class="algorithm-body">
+                    <p>
+                        <b>Input:</b> Convolutional filter $\phi \in \mathbb{R}^L$. Input
+                        sequence $u \in \mathbb{R}^L$, streaming one coordinate every
+                        round.
+                    </p>
+                    <p>
+                        Set $b = \lfloor \log L \rfloor$. Set FutureFill cache
+                        $C \in \mathbb{R}^L$ to $0$.
+                    </p>
+                    <p><b>for</b> $t = 1, \ldots, L$ <b>do</b></p>
+                    <p style="padding-left: 30px">
+                        Receive $u_t$. Output $\hat{y}_t = C_t + u_t \cdot \phi_1$.
+                    </p>
+                    <p style="padding-left: 30px">
+                        Let $k(t)$ be the highest power of 2 that divides $t$, i.e.
+                        $k = \max\{i \in [b] : t \bmod 2^i = 0\}$.
+                    </p>
+                    <p style="padding-left: 30px">
+                        Compute
+                        $\text{FF} = \text{FutureFill}(u_{t-2^{k(t)}+1:t},\;
+                        \phi_{1:2^{k(t)+1}})$
+                    </p>
+                    <p style="padding-left: 30px">
+                        Set $C_i = C_i + \text{FF}_{i-t}$ &ensp; $\forall\, i \in [t+1,\,
+                        t + 2^{k(t)}]$
+                    </p>
+                    <p><b>end for</b></p>
+                </div>
+            </div>
+
+            <p style="margin-top: 20px">
+                <b>Theorem 3.</b> Algorithm 2 computes the online convolution of
+                sequences with length $L$ and runs in total time $O(L \log^2 L)$ with
+                a total additional memory requirement of $O(L)$.
+            </p>
+        </section>
+
+        <!-- Complexity Comparison -->
+        <section>
+            <h2>Complexity Comparison</h2>
+
+            <div style="
+            display: flex;
+            gap: 30px;
+            flex-wrap: wrap;
+            margin: 20px 0;
+          ">
+                <div style="flex: 1; min-width: 300px">
+                    <table class="results-table">
+                        <caption>
+                            <b>Generating $L$ tokens from scratch.</b> Runtime in asymptotic
+                            notation.
+                        </caption>
+                        <thead>
+                            <tr>
+                                <th>Method</th>
+                                <th>Runtime</th>
+                                <th>Memory</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Standard Conv</td>
+                                <td>$L^2$</td>
+                                <td>$1$</td>
+                            </tr>
+                            <tr>
+                                <td>Standard Attn.</td>
+                                <td>$L^2$</td>
+                                <td>$1$</td>
+                            </tr>
+                            <tr>
+                                <td>EpochedFF (ours)</td>
+                                <td>$L^{3/2} \sqrt{\log L}$</td>
+                                <td>$\sqrt{L \log L}$</td>
+                            </tr>
+                            <tr>
+                                <td><b>ContinuousFF (ours)</b></td>
+                                <td><b>$L \log^2 L$</b></td>
+                                <td>$L$</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div style="flex: 1; min-width: 300px">
+                    <table class="results-table">
+                        <caption>
+                            <b>Generating $K$ tokens from a prompt of length $L$.</b>
+                        </caption>
+                        <thead>
+                            <tr>
+                                <th>Method</th>
+                                <th>Prefill + Generation</th>
+                                <th>Cache</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Standard Conv</td>
+                                <td>$LK + L\log L + K^2$</td>
+                                <td>$L + K$</td>
+                            </tr>
+                            <tr>
+                                <td>Standard Attn.</td>
+                                <td>$L^2 + KL$</td>
+                                <td>$L + K$</td>
+                            </tr>
+                            <tr>
+                                <td>EpochedFF (ours)</td>
+                                <td>$L\log L + K^{3/2}\sqrt{\log K}$</td>
+                                <td>$K$</td>
+                            </tr>
+                            <tr>
+                                <td><b>ContinuousFF (ours)</b></td>
+                                <td><b>$L\log L + K\log^2 K$</b></td>
+                                <td><b>$K$</b></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <p>
+                Importantly, our algorithms generate <b>exactly</b> from the
+                convolutional model without relying on any approximations. Our methods
+                are applicable to any convolutional model, regardless of how it was
+                trained&mdash;including STUs, Hyena, LongConv, SGConv, and hybrid
+                architectures.
+            </p>
+        </section>
+
+        <!-- Experiments -->
+        <section>
+            <h2>Experiments</h2>
+
+            <h3 style="text-align: center; color: #27579a">
+                Empirical Validation on Isolated Convolutions
+            </h3>
+            <p>
+                We verify our theoretical results on isolated online convolution
+                operations with randomly initialized filters. The behavior is
+                consistent with theory: the naive algorithm runs in amortized $O(L)$
+                per step, while Epoched-FutureFill achieves sublinear and
+                Continuous-FutureFill achieves logarithmic per-step complexity.
+            </p>
+
+            <div style="width: 80%; margin: 20px auto; text-align: center">
+                <img src="static/figures/controlled_experiments.png"
+                    alt="Total and average number of seconds per step when generating L tokens"
+                    style="width: 100%; border-radius: 8px" />
+                <p class="caption" style="margin-top: 12px">
+                    <b>Total and amortized generation time</b> when generating $L$
+                    tokens from scratch. Naive convolution grows quadratically; both
+                    FutureFill variants exhibit clear sub-quadratic scaling.
+                </p>
+            </div>
+
+            <hr style="
+            width: 50%;
+            margin: 40px auto;
+            border: none;
+            border-top: 1px solid #ddd;
+          " />
+
+            <h3 style="text-align: center; color: #27579a">
+                Convolutional Language Models
+            </h3>
+            <p>
+                We evaluate Epoched-FutureFill on FlashSTU-T models&mdash;both fully
+                convolutional and hybrid (STU + attention) variants&mdash;on a single
+                NVIDIA H100 GPU. FutureFill achieves substantial speedups that grow
+                with sequence length.
+            </p>
+
+            <div style="width: 85%; margin: 20px auto">
+                <table class="results-table">
+                    <caption>
+                        <b>End-to-end inference time (seconds) with prefill</b> on a
+                        prompt of 32,768 tokens.
+                    </caption>
+                    <thead>
+                        <tr>
+                            <th>Model</th>
+                            <th>Cache Type</th>
+                            <th>$L_{\text{gen}}$ = 4096</th>
+                            <th>$L_{\text{gen}}$ = 8192</th>
+                            <th>$L_{\text{gen}}$ = 16384</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td rowspan="2">515.46M STU-only</td>
+                            <td>Epoched FutureFill</td>
+                            <td><b>13.12</b></td>
+                            <td><b>26.18</b></td>
+                            <td><b>52.22</b></td>
+                        </tr>
+                        <tr>
+                            <td>Baseline</td>
+                            <td>25.23</td>
+                            <td>52.31</td>
+                            <td>111.92</td>
+                        </tr>
+                        <tr>
+                            <td rowspan="2">670.75M STU-only</td>
+                            <td>Epoched FutureFill</td>
+                            <td><b>19.06</b></td>
+                            <td><b>37.80</b></td>
+                            <td><b>75.66</b></td>
+                        </tr>
+                        <tr>
+                            <td>Baseline</td>
+                            <td>37.21</td>
+                            <td>77.15</td>
+                            <td>165.13</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="findings-container" style="margin-top: 25px">
+                <p style="margin: 0; font-size: 1.05em; line-height: 1.7">
+                    <b>Key results:</b> At the largest generation length without prefill
+                    ($L_{\text{gen}} = 126{,}976$), we observe a
+                    <b>1.7&times;</b> speedup for STU-only and <b>1.5&times;</b> for the
+                    hybrid variant. With prefill ($L_{\text{prompt}} = 32{,}768$,
+                    $L_{\text{gen}} = 16{,}384$), we observe a
+                    <b>2&times; speedup</b> for both models. Accuracy on downstream
+                    tasks (WinoGrande, HellaSwag, PiQA) matches the naive convolution
+                    baseline exactly.
+                </p>
+            </div>
+        </section>
+
+        <!-- Applicability -->
+        <section>
+            <h2>Applicability</h2>
+            <p>
+                FutureFill applies to <b>any</b> convolutional sequence model. We
+                highlight several architectures:
+            </p>
+            <div class="findings-container">
+                <ul class="key-findings">
+                    <li>
+                        <b>Spectral Transform Units (STU):</b> Convolutional models using
+                        fixed spectral filters derived from a Hankel matrix. FutureFill
+                        directly accelerates the $k$ convolutions per auto-regressive
+                        step, and preserves the dimension-free sublinear regret guarantees
+                        of spectral filtering.
+                    </li>
+                    <li>
+                        <b>Hyena:</b> Models that sequentially apply learnable
+                        convolutions and element-wise products. FutureFill accelerates
+                        each convolution in the Hyena operator, achieving up to
+                        <b>1.38&times;</b> speedup at sequence length $1{,}048{,}576$.
+                    </li>
+                    <li>
+                        <b>Hybrid models:</b> Architectures combining convolutional blocks
+                        with local attention. FutureFill accelerates only the
+                        convolutional layers, and the speedup grows as the convolutional
+                        fraction of the model increases.
+                    </li>
+                </ul>
+            </div>
+        </section>
+
+        <!-- BibTeX -->
+        <section>
+            <h2>
+                ${\bf B\kern-.05em{\small I\kern-.025em B}\kern-.08em
+                T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}$
+            </h2>
+            <pre class="language-bibtex bibtex" id="bibtex" onclick="selectContent('#bibtex')"><code>@inproceedings{agarwal2026futurefill,
+    title     = {FutureFill: Fast Generation from Convolutional Sequence Models},
+    author    = {Agarwal, Naman and Chen, Xinyi and Dogariu, Evan and Shah, Devan
+                 and Strauss, Hubert and Feinberg, Vlad and Suo, Daniel
+                 and Bartlett, Peter and Hazan, Elad},
+    booktitle = {International Conference on Learning Representations (ICLR)},
+    year      = {2026}
+}</code></pre>
+        </section>
+    </main>
+
+    <!-- Additional styles beyond index.css -->
+    <style>
+        .venue-badge {
+            text-align: center;
+            padding: 10px 0 0;
+            font-size: 0.9em;
+            color: #555;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+        }
+
+        .findings-container {
+            background-color: #f5f5f5;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 25px 30px;
+            margin: 20px 0;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        .key-findings {
+            margin: 0;
+            padding-left: 25px;
+        }
+
+        .key-findings li {
+            margin-bottom: 15px;
+            break-inside: avoid;
+        }
+
+        .key-findings li:last-child {
+            margin-bottom: 0;
+        }
+
+        .results-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.95em;
+            margin-top: 10px;
+        }
+
+        .results-table caption {
+            margin-bottom: 10px;
+            font-size: 0.9em;
+        }
+
+        .results-table th,
+        .results-table td {
+            border: 1px solid #ddd;
+            padding: 8px 14px;
+            text-align: center;
+        }
+
+        .results-table th {
+            background-color: #27579a;
+            color: white;
+            font-weight: 600;
+        }
+
+        .results-table tbody tr:nth-child(odd) {
+            background-color: #f9f9f9;
+        }
+
+        .results-table tbody tr:hover {
+            background-color: #eef3fa;
+        }
+
+        .algorithm-box {
+            width: 90%;
+            margin: 20px auto;
+            border: 2px solid #27579a;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .algorithm-title {
+            background-color: #27579a;
+            color: white;
+            padding: 10px 20px;
+            font-weight: 700;
+            font-size: 1em;
+        }
+
+        .algorithm-body {
+            padding: 16px 24px;
+            background: #fafbfd;
+            font-size: 0.95em;
+            line-height: 1.8;
+        }
+
+        .algorithm-body p {
+            margin: 2px 0;
+        }
+    </style>
+</body>
+
+</html>
